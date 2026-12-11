@@ -130,6 +130,11 @@ void diag_open(const std::string& ext_dir) {
 }
 
 std::atomic<long long> g_loop_tick{0};
+// The app is in the background (APP_CMD_PAUSE seen, not yet APP_CMD_GAINED_FOCUS):
+// the frame loops freeze -- no batches executed or presented, so guest threads
+// block on the GX drain instead of burning CPU, and virtual time stands still
+// with them. Set in on_cmd, read at the top of both loops in run().
+std::atomic<bool> g_app_paused{false};
 
 // The drawing thread can block on the guest's baton (a stuck guest thread keeps it), and
 // then nothing in the main loop runs to write a heartbeat. This thread ticks on its own
@@ -838,6 +843,7 @@ void on_cmd(android_app* app, int32_t cmd) {
     switch (cmd) {
     case APP_CMD_INIT_WINDOW:
         sync_window(app);
+        g_app_paused.store(false, std::memory_order_relaxed);
         break;
     case APP_CMD_TERM_WINDOW:
         // Drop the EGL surface on the drawing thread before Android destroys the window.
@@ -861,6 +867,7 @@ void on_cmd(android_app* app, int32_t cmd) {
         g_launcher.pause_music();
         audio_set_suspended(true);
         set_keep_screen_on(app, false);
+        g_app_paused.store(true, std::memory_order_relaxed);
         break;
     case APP_CMD_GAINED_FOCUS:
         // Back from Settings, most likely having just granted the storage permission:
@@ -870,6 +877,7 @@ void on_cmd(android_app* app, int32_t cmd) {
         hide_system_bars(app);
         set_keep_screen_on(app, true);
         audio_set_suspended(false);
+        g_app_paused.store(false, std::memory_order_relaxed);
         g_launcher.on_focus();
         g_launcher.resume_music();
         break;
@@ -981,6 +989,10 @@ int run(android_app* app) {
         }
         g_launcher.start(app, dir, initial_err);
         while (!g_launcher.done()) {
+            if (g_app_paused.load(std::memory_order_relaxed)) {
+                if (!pump(app, 50)) break;  // frozen in the background: just wait for focus
+                continue;
+            }
             if (!pump(app, 20)) break;
             if (!g_surf) continue;
             g_launcher.frame((float)g_w, (float)g_h);
@@ -1028,6 +1040,7 @@ int run(android_app* app) {
         std::thread([] {
             for (;;) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(250));
+                if (g_app_paused.load(std::memory_order_relaxed)) continue;  // frozen: wake less, do nothing
                 for (int i = 0; i < ui::kNumCheats; i++) {
                     const ui::CheatDef& c = ui::kCheats[i];
                     if (c.kind == ui::CheatKind::Write32 && g_launcher.cheat_on(i))
@@ -1061,6 +1074,16 @@ int run(android_app* app) {
     bool logged_perspective = false;
 
     while (!app->destroyRequested) {
+        if (g_app_paused.load(std::memory_order_relaxed)) {
+            // Backgrounded: freeze. No batch is executed or presented, so guest
+            // threads block on the GX drain and virtual time stands still with
+            // them -- the game resumes mid-frame on return instead of running
+            // unseen (and draining the battery). Keep pumping so focus gain is
+            // seen, and keep the watchdog fed: this loop is alive, just idle.
+            if (!pump(app, 50)) break;
+            g_loop_tick.store(std::chrono::steady_clock::now().time_since_epoch().count());
+            continue;
+        }
         if (!pump(app, have_batch ? 0 : 4)) break;
         if (!g_surf) continue;
 

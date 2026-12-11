@@ -153,6 +153,15 @@ The phone build writes every runtime log line plus a per-second heartbeat, batch
 and a guest register dump to `Android/media/io.github.superslam.recomp/superslam.log`,
 so a device run can be read back from this sandbox without adb.
 
+- **The guest freezes in the background (2026-12-11).** `g_app_paused` (set from
+  APP_CMD_PAUSE/LOST_FOCUS, cleared on focus gain/window init) gates both frame
+  loops in phone_main.cpp: while set, the frontend only pumps the looper (50 ms)
+  and feeds the watchdog -- no batch executes, nothing presents. Guest threads
+  then block on the GX drain, virtual time stands still with them, and the game
+  resumes mid-frame on return instead of running unseen and draining the battery
+  (audio suspended and screen released by the previous entry on top of this).
+  The cheat poller also idles while paused.
+
 - **No audio leak in the background; screen stays awake only in the foreground
   (2026-12-11).** On focus loss the AAudio stream is request-paused and an atomic
   gate in the data callback feeds silence (`audio_set_suspended` in audio_aaudio.cpp,
