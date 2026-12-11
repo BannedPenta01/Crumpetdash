@@ -1,0 +1,89 @@
+# Packages the phone-built native library into an installable APK.
+#
+# The game's own code is NOT built here and never enters this repository: the
+# recompiled C and the extracted DOL are derived from the user's disc and stay on
+# the machine that made them (docs/STATUS.md, "Data handling"). This workflow only
+# wraps the `lib/` payload a phone build produces into an APK shell.
+#
+#   lib/arm64-v8a/libsuperslam.so   the NativeActivity library (required; .gitignore
+#                                   excludes *.so, so force-add it if this workflow is
+#                                   wanted -- the published APK in Releases needs it not)
+#   android/AndroidManifest.xml     the app manifest (required)
+#   android/res/                    the launcher icon resources
+#
+# Run it: Actions tab -> "Package APK" -> Run workflow, then download the
+# crumpetdash-apk artifact from the finished run and install it on the device.
+# Debug-signed by a throwaway key generated in the run: fine for sideloading,
+# not a release. Replace with your own keystore secret for anything broader.
+name: Package APK
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the phone build is present
+        run: |
+          test -f lib/arm64-v8a/libsuperslam.so || {
+            echo "::error::lib/arm64-v8a/libsuperslam.so is missing."
+            echo "Build it on the device (tools/build_host.py) and commit or upload it;"
+            echo "this workflow only packages the native library, it does not recompile the game."
+            exit 1
+          }
+          test -f android/AndroidManifest.xml || {
+            echo "::error::android/AndroidManifest.xml is missing."
+            exit 1
+          }
+          du -h lib/arm64-v8a/libsuperslam.so
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android build tools
+        run: |
+          SDKM=${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager
+          yes | $SDKM --licenses > /dev/null || true
+          $SDKM "build-tools;34.0.0" "platforms;android-34" > /dev/null
+
+      - name: Assemble the APK
+        run: |
+          BT=${ANDROID_HOME}/build-tools/34.0.0
+          mkdir -p apk-out
+          # Compile the launcher icon resources, then link the manifest with them.
+          # hasCode=false, one ABI.
+          $BT/aapt2 compile --dir android/res -o apk-out/res.zip
+          $BT/aapt2 link -o apk-out/unsigned.apk \
+            -I ${ANDROID_HOME}/platforms/android-34/android.jar \
+            --manifest android/AndroidManifest.xml \
+            --min-sdk-version 29 --target-sdk-version 34 \
+            apk-out/res.zip
+          cd lib && zip -q ../apk-out/unsigned.apk 'arm64-v8a/*' && cd ..
+          $BT/zipalign -f 4 apk-out/unsigned.apk apk-out/aligned.apk
+
+      - name: Sign (debug key)
+        run: |
+          BT=${ANDROID_HOME}/build-tools/34.0.0
+          KS=apk-out/debug.keystore
+          if [ -n "${{ secrets.APK_KEYSTORE_B64 }}" ]; then
+            echo "${{ secrets.APK_KEYSTORE_B64 }}" | base64 -d > $KS
+          else
+            keytool -genkeypair -keystore $KS -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Crumpetdash Debug, O=local, C=US"
+          fi
+          $BT/apksigner sign --ks $KS --ks-pass pass:android --key-pass pass:android \
+            --ks-key-alias androiddebugkey --out apk-out/crumpetdash.apk apk-out/aligned.apk
+          $BT/apksigner verify apk-out/crumpetdash.apk
+          ls -lh apk-out/crumpetdash.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crumpetdash-apk
+          path: apk-out/crumpetdash.apk

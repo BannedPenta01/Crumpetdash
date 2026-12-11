@@ -1,0 +1,2 @@
+# Backward branch closing SelectThread's three-instruction idle loop.
+801C25D8 SelectThread_idle

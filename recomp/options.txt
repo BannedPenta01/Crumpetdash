@@ -1,0 +1,2 @@
+# Conservative initial translation: no game-specific optimization assumptions.
+# no_fprf, regcache, stack_in_ram and leaf inlining require runtime validation.

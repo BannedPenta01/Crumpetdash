@@ -1,0 +1,10 @@
+# Hand-identified routines in the stripped G2RE52 DOL.
+# SDK locations are candidates from code-shape and string-reference analysis,
+# not recovered linker symbols. See analysis/find_sdk.py and docs/STATUS.md.
+801BD2FC OSSaveContext
+801BD37C OSLoadContext
+801BD824 OSReport
+801BD8A4 OSPanic
+801C0D58 Reset
+801C0E78 OSResetSystem
+801C2484 SelectThread

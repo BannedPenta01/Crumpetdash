@@ -1,0 +1,406 @@
+# Callable function entries that the static analysis cannot prove. Each is directly
+# after an instruction control cannot fall through, so it is a function boundary that
+# find_functions.py folded into the preceding function: nothing in the code -- no bl,
+# no data pointer, no lis/addi pair -- names it, and a gap cannot prove it because some
+# other path in the containing function reaches past it. Three shapes are listed: a
+# frame prologue (stwu/stdu r1, or mflr r0 + stw r0,4(r1)), a lone terminator (an empty
+# virtual function), and a bare unconditional b (a tail-call thunk).
+#
+# The game calls these through pointers it builds at run time. The first boot into the
+# intro movie stopped at 80152780 (called from the return site at 80170694) with
+# "call_indirect: no function", then at 801527A8 (from 801706D4); the rest are the same
+# shapes, so the next virtual call the intro does not reach is covered too.
+#
+# Format: ADDR [reason]. recomp.py adds each as an entry point to the function that
+# contains it (a case in that function's entry switch, an interior dispatcher slot and
+# a dispatch-table wrapper). The original machine code does not change.
+#
+# Regenerate with analysis/find_orphan_entries.py after re-running find_functions.py.
+801417B0 orphan stwu prologue after blr, inside fn_80141728+0x88
+8014180C orphan stwu prologue after blr, inside fn_80141728+0xE4
+8014182C orphan stwu prologue after blr, inside fn_80141728+0x104
+8014184C orphan stwu prologue after blr, inside fn_80141728+0x124
+80141874 orphan stwu prologue after blr, inside fn_80141728+0x14C
+80141EBC orphan stwu prologue after blr, inside fn_80141E34+0x88
+80141F18 orphan stwu prologue after blr, inside fn_80141E34+0xE4
+80141F38 orphan stwu prologue after blr, inside fn_80141E34+0x104
+80141F58 orphan stwu prologue after blr, inside fn_80141E34+0x124
+80141FC8 orphan empty function (blr) after blr, inside fn_80141E34+0x194
+801526E0 orphan stwu prologue after blr, inside fn_80152658+0x88
+80152740 orphan stwu prologue after blr, inside fn_80152658+0xE8
+80152760 orphan stwu prologue after blr, inside fn_80152658+0x108
+80152780 orphan stwu prologue after blr, inside fn_80152658+0x128
+801527A8 orphan empty function (blr) after blr, inside fn_80152658+0x150
+80155AA4 orphan stwu prologue after blr, inside fn_80155A20+0x84
+80155B0C orphan empty function (blr) after blr, inside fn_80155A20+0xEC
+80155B10 orphan empty function (blr) after blr, inside fn_80155A20+0xF0
+80155B14 orphan stwu prologue after blr, inside fn_80155A20+0xF4
+80155B3C orphan empty function (blr) after blr, inside fn_80155A20+0x11C
+80165A8C orphan stwu prologue after blr, inside fn_80165A04+0x88
+80165AE0 orphan stwu prologue after blr, inside fn_80165A04+0xDC
+80165B00 orphan stwu prologue after blr, inside fn_80165A04+0xFC
+80165B20 orphan stwu prologue after blr, inside fn_80165A04+0x11C
+80165B48 orphan empty function (blr) after blr, inside fn_80165A04+0x144
+801707B4 orphan stwu prologue after blr, inside fn_801706E4+0xD0
+80170810 orphan stwu prologue after blr, inside fn_801706E4+0x12C
+80170830 orphan empty function (blr) after blr, inside fn_801706E4+0x14C
+80170864 orphan empty function (blr) after blr, inside fn_801706E4+0x180
+80175C34 orphan empty function (blr) after blr, inside fn_801758BC+0x378
+801B399C orphan tail thunk (b) after b, inside fn_801B3964+0x38
+801B39F4 orphan tail thunk (b) after b, inside fn_801B3964+0x90
+801B3B18 orphan tail thunk (b) after b, inside fn_801B3AF4+0x24
+801B3DD0 orphan tail thunk (b) after b, inside fn_801B3C98+0x138
+801B3F00 orphan tail thunk (b) after b, inside fn_801B3C98+0x268
+801B40DC orphan tail thunk (b) after b, inside fn_801B3C98+0x444
+801B40E0 orphan tail thunk (b) after b, inside fn_801B3C98+0x448
+801B4178 orphan tail thunk (b) after b, inside fn_801B3C98+0x4E0
+801B417C orphan tail thunk (b) after b, inside fn_801B3C98+0x4E4
+801B41BC orphan tail thunk (b) after b, inside fn_801B3C98+0x524
+801B41C0 orphan tail thunk (b) after b, inside fn_801B3C98+0x528
+801B4458 orphan tail thunk (b) after b, inside fn_801B4298+0x1C0
+801B445C orphan tail thunk (b) after b, inside fn_801B4298+0x1C4
+801B4484 orphan tail thunk (b) after b, inside fn_801B4298+0x1EC
+801B4488 orphan tail thunk (b) after b, inside fn_801B4298+0x1F0
+801B48F4 orphan tail thunk (b) after b, inside fn_801B4298+0x65C
+801B48F8 orphan tail thunk (b) after b, inside fn_801B4298+0x660
+801B4998 orphan tail thunk (b) after b, inside fn_801B4298+0x700
+801B499C orphan tail thunk (b) after b, inside fn_801B4298+0x704
+801B7D0C orphan mflr prologue after blr, inside fn_801B7CD4+0x38
+801B7FE4 orphan empty function (blr) after b, inside fn_801B7F34+0xB0
+801B80CC orphan empty function (blr) after b, inside fn_801B801C+0xB0
+801BA6C0 orphan tail thunk (b) after b, inside fn_801BA68C+0x34
+801BA744 orphan tail thunk (b) after b, inside fn_801BA68C+0xB8
+801BB3C4 orphan empty function (blr) after b, inside fn_801BB3A0+0x24
+801BB9AC orphan tail thunk (b) after b, inside fn_801BB8E4+0xC8
+801BBB20 orphan tail thunk (b) after b, inside fn_801BB8E4+0x23C
+801BC440 orphan tail thunk (b) after b, inside fn_801BC400+0x40
+801BC444 orphan tail thunk (b) after b, inside fn_801BC400+0x44
+801BCCD0 orphan tail thunk (b) after b, inside fn_801BCC94+0x3C
+801BCCD4 orphan tail thunk (b) after b, inside fn_801BCC94+0x40
+801BCD88 orphan tail thunk (b) after b, inside fn_801BCD54+0x34
+801BCDB8 orphan tail thunk (b) after b, inside fn_801BCD54+0x64
+801BD4EC orphan tail thunk (b) after b, inside fn_801BD4B0+0x3C
+801BD4F0 orphan tail thunk (b) after b, inside fn_801BD4B0+0x40
+801BD56C orphan tail thunk (b) after b, inside fn_801BD4B0+0xBC
+801BD570 orphan tail thunk (b) after b, inside fn_801BD4B0+0xC0
+801BD608 orphan tail thunk (b) after b, inside fn_801BD4B0+0x158
+801BD60C orphan tail thunk (b) after b, inside fn_801BD4B0+0x15C
+801BD66C orphan tail thunk (b) after b, inside fn_801BD4B0+0x1BC
+801BD670 orphan tail thunk (b) after b, inside fn_801BD4B0+0x1C0
+801BD700 orphan tail thunk (b) after b, inside fn_801BD4B0+0x250
+801BD704 orphan tail thunk (b) after b, inside fn_801BD4B0+0x254
+801BE0C4 orphan tail thunk (b) after b, inside fn_801BE094+0x30
+801BE0C8 orphan tail thunk (b) after b, inside fn_801BE094+0x34
+801BE1AC orphan tail thunk (b) after b, inside fn_801BE14C+0x60
+801BE1B0 orphan tail thunk (b) after b, inside fn_801BE14C+0x64
+801BE2CC orphan tail thunk (b) after b, inside fn_801BE210+0xBC
+801BE2D0 orphan tail thunk (b) after b, inside fn_801BE210+0xC0
+801BE344 orphan tail thunk (b) after b, inside fn_801BE210+0x134
+801BE348 orphan tail thunk (b) after b, inside fn_801BE210+0x138
+801BE458 orphan tail thunk (b) after b, inside fn_801BE210+0x248
+801BE45C orphan tail thunk (b) after b, inside fn_801BE210+0x24C
+801BE518 orphan tail thunk (b) after b, inside fn_801BE210+0x308
+801BE51C orphan tail thunk (b) after b, inside fn_801BE210+0x30C
+801BE540 orphan tail thunk (b) after b, inside fn_801BE210+0x330
+801BE544 orphan tail thunk (b) after b, inside fn_801BE210+0x334
+801BE630 orphan tail thunk (b) after b, inside fn_801BE210+0x420
+801BE634 orphan tail thunk (b) after b, inside fn_801BE210+0x424
+801BE6EC orphan tail thunk (b) after b, inside fn_801BE694+0x58
+801BE6F0 orphan tail thunk (b) after b, inside fn_801BE694+0x5C
+801C045C orphan tail thunk (b) after b, inside fn_801C0414+0x48
+801C0460 orphan tail thunk (b) after b, inside fn_801C0414+0x4C
+801C04E4 orphan tail thunk (b) after b, inside fn_801C049C+0x48
+801C04E8 orphan tail thunk (b) after b, inside fn_801C049C+0x4C
+801C07C0 orphan tail thunk (b) after b, inside fn_801C0524+0x29C
+801C0D78 orphan tail thunk (b) after b, inside fn_801C0D58+0x20
+801C0D98 orphan tail thunk (b) after b, inside fn_801C0D58+0x40
+801C0DB8 orphan tail thunk (b) after b, inside fn_801C0D58+0x60
+801C0DC4 orphan tail thunk (b) after b, inside fn_801C0D58+0x6C
+801C0DE4 orphan tail thunk (b) after b, inside fn_801C0DC8+0x1C
+801C0DE8 orphan tail thunk (b) after b, inside fn_801C0DC8+0x20
+801C0F0C orphan tail thunk (b) after b, inside fn_801C0E78+0x94
+801C0F24 orphan tail thunk (b) after b, inside fn_801C0E78+0xAC
+801C0F5C orphan tail thunk (b) after b, inside fn_801C0E78+0xE4
+801C0F74 orphan tail thunk (b) after b, inside fn_801C0E78+0xFC
+801C2FF0 orphan tail thunk (b) after b, inside fn_801C2FD0+0x20
+801C2FF4 orphan tail thunk (b) after b, inside fn_801C2FD0+0x24
+801C3060 orphan tail thunk (b) after b, inside fn_801C3044+0x1C
+801C3064 orphan tail thunk (b) after b, inside fn_801C3044+0x20
+801C611C orphan tail thunk (b) after b, inside fn_801C6024+0xF8
+802401C8 orphan stwu prologue after blr, inside fn_80240140+0x88
+80240224 orphan stwu prologue after blr, inside fn_80240140+0xE4
+80240244 orphan stwu prologue after blr, inside fn_80240140+0x104
+80240264 orphan stwu prologue after blr, inside fn_80240140+0x124
+8024028C orphan empty function (blr) after blr, inside fn_80240140+0x14C
+80242154 orphan stwu prologue after blr, inside fn_802420CC+0x88
+802421E4 orphan stwu prologue after blr, inside fn_802420CC+0x118
+80242204 orphan stwu prologue after blr, inside fn_802420CC+0x138
+80242258 orphan stwu prologue after blr, inside fn_802420CC+0x18C
+80242C64 orphan stwu prologue after blr, inside fn_80242BDC+0x88
+80242CC0 orphan stwu prologue after blr, inside fn_80242BDC+0xE4
+80242CE0 orphan stwu prologue after blr, inside fn_80242BDC+0x104
+80242D00 orphan stwu prologue after blr, inside fn_80242BDC+0x124
+80242D54 orphan empty function (blr) after blr, inside fn_80242BDC+0x178
+80242E3C orphan stwu prologue after blr, inside fn_80242DB4+0x88
+80242E98 orphan stwu prologue after blr, inside fn_80242DB4+0xE4
+80242EB8 orphan stwu prologue after blr, inside fn_80242DB4+0x104
+80242ED8 orphan stwu prologue after blr, inside fn_80242DB4+0x124
+80242F4C orphan empty function (blr) after blr, inside fn_80242DB4+0x198
+80243010 orphan stwu prologue after blr, inside fn_80242F88+0x88
+8024306C orphan stwu prologue after blr, inside fn_80242F88+0xE4
+8024308C orphan stwu prologue after blr, inside fn_80242F88+0x104
+802430AC orphan stwu prologue after blr, inside fn_80242F88+0x124
+80243128 orphan empty function (blr) after blr, inside fn_80242F88+0x1A0
+802431EC orphan stwu prologue after blr, inside fn_80243164+0x88
+80243248 orphan stwu prologue after blr, inside fn_80243164+0xE4
+80243268 orphan stwu prologue after blr, inside fn_80243164+0x104
+80243288 orphan stwu prologue after blr, inside fn_80243164+0x124
+802432F0 orphan empty function (blr) after blr, inside fn_80243164+0x18C
+802433B4 orphan stwu prologue after blr, inside fn_8024332C+0x88
+80243410 orphan stwu prologue after blr, inside fn_8024332C+0xE4
+80243430 orphan stwu prologue after blr, inside fn_8024332C+0x104
+80243450 orphan stwu prologue after blr, inside fn_8024332C+0x124
+802434E4 orphan empty function (blr) after blr, inside fn_8024332C+0x1B8
+802435A8 orphan stwu prologue after blr, inside fn_80243520+0x88
+80243604 orphan stwu prologue after blr, inside fn_80243520+0xE4
+80243624 orphan stwu prologue after blr, inside fn_80243520+0x104
+80243644 orphan stwu prologue after blr, inside fn_80243520+0x124
+80243690 orphan stwu prologue after blr, inside fn_80243520+0x170
+802437A4 orphan stwu prologue after blr, inside fn_8024371C+0x88
+80243800 orphan stwu prologue after blr, inside fn_8024371C+0xE4
+80243820 orphan stwu prologue after blr, inside fn_8024371C+0x104
+80243840 orphan stwu prologue after blr, inside fn_8024371C+0x124
+80243890 orphan empty function (blr) after blr, inside fn_8024371C+0x174
+80243954 orphan stwu prologue after blr, inside fn_802438CC+0x88
+802439B0 orphan stwu prologue after blr, inside fn_802438CC+0xE4
+802439D0 orphan stwu prologue after blr, inside fn_802438CC+0x104
+802439F0 orphan stwu prologue after blr, inside fn_802438CC+0x124
+80243A4C orphan stwu prologue after blr, inside fn_802438CC+0x180
+80247294 orphan stwu prologue after blr, inside fn_8024720C+0x88
+802472F0 orphan stwu prologue after blr, inside fn_8024720C+0xE4
+80247310 orphan stwu prologue after blr, inside fn_8024720C+0x104
+80247330 orphan stwu prologue after blr, inside fn_8024720C+0x124
+802473C4 orphan empty function (blr) after blr, inside fn_8024720C+0x1B8
+802474A4 orphan stwu prologue after blr, inside fn_8024741C+0x88
+80247500 orphan stwu prologue after blr, inside fn_8024741C+0xE4
+80247520 orphan stwu prologue after blr, inside fn_8024741C+0x104
+80247540 orphan stwu prologue after blr, inside fn_8024741C+0x124
+802475A0 orphan empty function (blr) after blr, inside fn_8024741C+0x184
+80247664 orphan stwu prologue after blr, inside fn_802475DC+0x88
+802476C0 orphan stwu prologue after blr, inside fn_802475DC+0xE4
+802476E0 orphan stwu prologue after blr, inside fn_802475DC+0x104
+80247700 orphan stwu prologue after blr, inside fn_802475DC+0x124
+80247778 orphan stwu prologue after blr, inside fn_802475DC+0x19C
+80247858 orphan stwu prologue after blr, inside fn_802477D4+0x84
+802478B4 orphan stwu prologue after blr, inside fn_802477D4+0xE0
+802478D4 orphan stwu prologue after blr, inside fn_802477D4+0x100
+802478F4 orphan stwu prologue after blr, inside fn_802477D4+0x120
+8024791C orphan empty function (blr) after blr, inside fn_802477D4+0x148
+802479E0 orphan stwu prologue after blr, inside fn_80247958+0x88
+80247A3C orphan stwu prologue after blr, inside fn_80247958+0xE4
+80247A5C orphan stwu prologue after blr, inside fn_80247958+0x104
+80247A7C orphan stwu prologue after blr, inside fn_80247958+0x124
+80247ACC orphan empty function (blr) after blr, inside fn_80247958+0x174
+80247D38 orphan stwu prologue after blr, inside fn_80247CB0+0x88
+80247D94 orphan stwu prologue after blr, inside fn_80247CB0+0xE4
+80247DB4 orphan stwu prologue after blr, inside fn_80247CB0+0x104
+80247DD4 orphan stwu prologue after blr, inside fn_80247CB0+0x124
+80247E68 orphan empty function (blr) after blr, inside fn_80247CB0+0x1B8
+802480C4 orphan stwu prologue after blr, inside fn_8024803C+0x88
+80248120 orphan stwu prologue after blr, inside fn_8024803C+0xE4
+80248140 orphan stwu prologue after blr, inside fn_8024803C+0x104
+80248160 orphan stwu prologue after blr, inside fn_8024803C+0x124
+802481B0 orphan empty function (blr) after blr, inside fn_8024803C+0x174
+80248274 orphan stwu prologue after blr, inside fn_802481EC+0x88
+802482D0 orphan stwu prologue after blr, inside fn_802481EC+0xE4
+802482F0 orphan stwu prologue after blr, inside fn_802481EC+0x104
+80248310 orphan stwu prologue after blr, inside fn_802481EC+0x124
+802483A4 orphan stwu prologue after blr, inside fn_802481EC+0x1B8
+802484B8 orphan stwu prologue after blr, inside fn_80248430+0x88
+80248514 orphan stwu prologue after blr, inside fn_80248430+0xE4
+80248534 orphan stwu prologue after blr, inside fn_80248430+0x104
+80248554 orphan stwu prologue after blr, inside fn_80248430+0x124
+802485B0 orphan stwu prologue after blr, inside fn_80248430+0x180
+80248898 orphan stwu prologue after blr, inside fn_80248810+0x88
+802488F4 orphan stwu prologue after blr, inside fn_80248810+0xE4
+80248914 orphan stwu prologue after blr, inside fn_80248810+0x104
+80248934 orphan stwu prologue after blr, inside fn_80248810+0x124
+802489A0 orphan stwu prologue after blr, inside fn_80248810+0x190
+80248CD8 orphan stwu prologue after blr, inside fn_80248C50+0x88
+80248D34 orphan stwu prologue after blr, inside fn_80248C50+0xE4
+80248D54 orphan stwu prologue after blr, inside fn_80248C50+0x104
+80248D74 orphan stwu prologue after blr, inside fn_80248C50+0x124
+80248DEC orphan stwu prologue after blr, inside fn_80248C50+0x19C
+8024935C orphan stwu prologue after blr, inside fn_802492D8+0x84
+802493B8 orphan stwu prologue after blr, inside fn_802492D8+0xE0
+802493D8 orphan stwu prologue after blr, inside fn_802492D8+0x100
+802493F8 orphan stwu prologue after blr, inside fn_802492D8+0x120
+80249420 orphan stwu prologue after blr, inside fn_802492D8+0x148
+80252E30 orphan stwu prologue after blr, inside fn_80252DA8+0x88
+80252E8C orphan stwu prologue after blr, inside fn_80252DA8+0xE4
+80252EAC orphan stwu prologue after blr, inside fn_80252DA8+0x104
+80252ECC orphan stwu prologue after blr, inside fn_80252DA8+0x124
+80252F30 orphan empty function (blr) after blr, inside fn_80252DA8+0x188
+80252FF4 orphan stwu prologue after blr, inside fn_80252F6C+0x88
+80253050 orphan stwu prologue after blr, inside fn_80252F6C+0xE4
+80253070 orphan stwu prologue after blr, inside fn_80252F6C+0x104
+80253090 orphan stwu prologue after blr, inside fn_80252F6C+0x124
+80253130 orphan empty function (blr) after blr, inside fn_80252F6C+0x1C4
+802532D4 orphan stwu prologue after blr, inside fn_8025324C+0x88
+80253330 orphan stwu prologue after blr, inside fn_8025324C+0xE4
+80253350 orphan stwu prologue after blr, inside fn_8025324C+0x104
+80253370 orphan stwu prologue after blr, inside fn_8025324C+0x124
+80253398 orphan empty function (blr) after blr, inside fn_8025324C+0x14C
+8025345C orphan stwu prologue after blr, inside fn_802533D4+0x88
+802534B8 orphan stwu prologue after blr, inside fn_802533D4+0xE4
+802534D8 orphan stwu prologue after blr, inside fn_802533D4+0x104
+802534F8 orphan stwu prologue after blr, inside fn_802533D4+0x124
+80253544 orphan empty function (blr) after blr, inside fn_802533D4+0x170
+80253608 orphan stwu prologue after blr, inside fn_80253580+0x88
+80253664 orphan stwu prologue after blr, inside fn_80253580+0xE4
+80253684 orphan stwu prologue after blr, inside fn_80253580+0x104
+802536A4 orphan stwu prologue after blr, inside fn_80253580+0x124
+802536E8 orphan empty function (blr) after blr, inside fn_80253580+0x168
+802537AC orphan stwu prologue after blr, inside fn_80253724+0x88
+80253808 orphan stwu prologue after blr, inside fn_80253724+0xE4
+80253828 orphan stwu prologue after blr, inside fn_80253724+0x104
+80253848 orphan stwu prologue after blr, inside fn_80253724+0x124
+8025388C orphan empty function (blr) after blr, inside fn_80253724+0x168
+80253950 orphan stwu prologue after blr, inside fn_802538C8+0x88
+802539AC orphan stwu prologue after blr, inside fn_802538C8+0xE4
+802539CC orphan stwu prologue after blr, inside fn_802538C8+0x104
+802539EC orphan stwu prologue after blr, inside fn_802538C8+0x124
+80253A48 orphan stwu prologue after blr, inside fn_802538C8+0x180
+80253CC8 orphan stwu prologue after blr, inside fn_80253C40+0x88
+80253D24 orphan stwu prologue after blr, inside fn_80253C40+0xE4
+80253D44 orphan stwu prologue after blr, inside fn_80253C40+0x104
+80253D64 orphan stwu prologue after blr, inside fn_80253C40+0x124
+80253D8C orphan empty function (blr) after blr, inside fn_80253C40+0x14C
+80253E50 orphan stwu prologue after blr, inside fn_80253DC8+0x88
+80253EAC orphan stwu prologue after blr, inside fn_80253DC8+0xE4
+80253ECC orphan stwu prologue after blr, inside fn_80253DC8+0x104
+80253EEC orphan stwu prologue after blr, inside fn_80253DC8+0x124
+80253F34 orphan empty function (blr) after blr, inside fn_80253DC8+0x16C
+80254098 orphan stwu prologue after blr, inside fn_80254010+0x88
+802540F4 orphan stwu prologue after blr, inside fn_80254010+0xE4
+80254114 orphan stwu prologue after blr, inside fn_80254010+0x104
+80254134 orphan stwu prologue after blr, inside fn_80254010+0x124
+8025415C orphan empty function (blr) after blr, inside fn_80254010+0x14C
+80254328 orphan stwu prologue after blr, inside fn_802542A0+0x88
+80254384 orphan stwu prologue after blr, inside fn_802542A0+0xE4
+802543A4 orphan stwu prologue after blr, inside fn_802542A0+0x104
+802543C4 orphan stwu prologue after blr, inside fn_802542A0+0x124
+802543EC orphan empty function (blr) after blr, inside fn_802542A0+0x14C
+802545A0 orphan stwu prologue after blr, inside fn_80254518+0x88
+802545FC orphan stwu prologue after blr, inside fn_80254518+0xE4
+8025461C orphan stwu prologue after blr, inside fn_80254518+0x104
+8025463C orphan stwu prologue after blr, inside fn_80254518+0x124
+80254664 orphan empty function (blr) after blr, inside fn_80254518+0x14C
+80254DF4 orphan stwu prologue after blr, inside fn_80254D6C+0x88
+80254E50 orphan stwu prologue after blr, inside fn_80254D6C+0xE4
+80254E70 orphan stwu prologue after blr, inside fn_80254D6C+0x104
+80254E90 orphan stwu prologue after blr, inside fn_80254D6C+0x124
+80254EB8 orphan empty function (blr) after blr, inside fn_80254D6C+0x14C
+80254F7C orphan stwu prologue after blr, inside fn_80254EF4+0x88
+80254FD8 orphan stwu prologue after blr, inside fn_80254EF4+0xE4
+80254FF8 orphan stwu prologue after blr, inside fn_80254EF4+0x104
+80255018 orphan stwu prologue after blr, inside fn_80254EF4+0x124
+8025506C orphan empty function (blr) after blr, inside fn_80254EF4+0x178
+80255130 orphan stwu prologue after blr, inside fn_802550A8+0x88
+8025518C orphan stwu prologue after blr, inside fn_802550A8+0xE4
+802551AC orphan stwu prologue after blr, inside fn_802550A8+0x104
+802551CC orphan stwu prologue after blr, inside fn_802550A8+0x124
+8025525C orphan stwu prologue after blr, inside fn_802550A8+0x1B4
+80255340 orphan stwu prologue after blr, inside fn_802552B8+0x88
+8025539C orphan stwu prologue after blr, inside fn_802552B8+0xE4
+802553BC orphan stwu prologue after blr, inside fn_802552B8+0x104
+802553DC orphan stwu prologue after blr, inside fn_802552B8+0x124
+80255430 orphan empty function (blr) after blr, inside fn_802552B8+0x178
+80263F2C orphan stwu prologue after blr, inside fn_80263EA4+0x88
+80263F88 orphan stwu prologue after blr, inside fn_80263EA4+0xE4
+80263FA8 orphan stwu prologue after blr, inside fn_80263EA4+0x104
+80263FC8 orphan stwu prologue after blr, inside fn_80263EA4+0x124
+80264018 orphan empty function (blr) after blr, inside fn_80263EA4+0x174
+802640DC orphan stwu prologue after blr, inside fn_80264054+0x88
+80264138 orphan stwu prologue after blr, inside fn_80264054+0xE4
+80264158 orphan stwu prologue after blr, inside fn_80264054+0x104
+80264178 orphan stwu prologue after blr, inside fn_80264054+0x124
+802641C4 orphan stwu prologue after blr, inside fn_80264054+0x170
+802642D8 orphan stwu prologue after blr, inside fn_80264250+0x88
+80264334 orphan stwu prologue after blr, inside fn_80264250+0xE4
+80264354 orphan stwu prologue after blr, inside fn_80264250+0x104
+80264374 orphan stwu prologue after blr, inside fn_80264250+0x124
+802643B4 orphan empty function (blr) after blr, inside fn_80264250+0x164
+80265B14 orphan stwu prologue after blr, inside fn_80265A8C+0x88
+80265B70 orphan stwu prologue after blr, inside fn_80265A8C+0xE4
+80265B90 orphan stwu prologue after blr, inside fn_80265A8C+0x104
+80265BB0 orphan stwu prologue after blr, inside fn_80265A8C+0x124
+80265C1C orphan empty function (blr) after blr, inside fn_80265A8C+0x190
+80266FE8 orphan stwu prologue after blr, inside fn_80266F60+0x88
+80267044 orphan stwu prologue after blr, inside fn_80266F60+0xE4
+80267064 orphan stwu prologue after blr, inside fn_80266F60+0x104
+80267084 orphan stwu prologue after blr, inside fn_80266F60+0x124
+802670E0 orphan stwu prologue after blr, inside fn_80266F60+0x180
+802671C4 orphan stwu prologue after blr, inside fn_8026713C+0x88
+80267258 orphan stwu prologue after blr, inside fn_8026713C+0x11C
+80267278 orphan stwu prologue after blr, inside fn_8026713C+0x13C
+80267298 orphan stwu prologue after blr, inside fn_8026713C+0x15C
+802672D4 orphan empty function (blr) after blr, inside fn_8026713C+0x198
+80267394 orphan stwu prologue after blr, inside fn_80267310+0x84
+802673E8 orphan stwu prologue after blr, inside fn_80267310+0xD8
+80267408 orphan stwu prologue after blr, inside fn_80267310+0xF8
+80267428 orphan stwu prologue after blr, inside fn_80267310+0x118
+80267450 orphan stwu prologue after blr, inside fn_80267310+0x140
+80267C84 orphan stwu prologue after blr, inside fn_80267BFC+0x88
+80267CE0 orphan stwu prologue after blr, inside fn_80267BFC+0xE4
+80267D00 orphan stwu prologue after blr, inside fn_80267BFC+0x104
+80267D20 orphan stwu prologue after blr, inside fn_80267BFC+0x124
+80267D7C orphan stwu prologue after blr, inside fn_80267BFC+0x180
+80268DA0 orphan stwu prologue after blr, inside fn_80268D18+0x88
+80268DF4 orphan stwu prologue after blr, inside fn_80268D18+0xDC
+80268E14 orphan stwu prologue after blr, inside fn_80268D18+0xFC
+80268E34 orphan stwu prologue after blr, inside fn_80268D18+0x11C
+80268E5C orphan stwu prologue after blr, inside fn_80268D18+0x144
+80268F40 orphan stwu prologue after blr, inside fn_80268EB8+0x88
+80268F9C orphan stwu prologue after blr, inside fn_80268EB8+0xE4
+80268FBC orphan stwu prologue after blr, inside fn_80268EB8+0x104
+80268FDC orphan stwu prologue after blr, inside fn_80268EB8+0x124
+80269018 orphan empty function (blr) after blr, inside fn_80268EB8+0x160
+802690DC orphan stwu prologue after blr, inside fn_80269054+0x88
+80269138 orphan stwu prologue after blr, inside fn_80269054+0xE4
+80269158 orphan stwu prologue after blr, inside fn_80269054+0x104
+80269178 orphan stwu prologue after blr, inside fn_80269054+0x124
+802691C4 orphan stwu prologue after blr, inside fn_80269054+0x170
+802692D8 orphan stwu prologue after blr, inside fn_80269250+0x88
+80269334 orphan stwu prologue after blr, inside fn_80269250+0xE4
+80269354 orphan stwu prologue after blr, inside fn_80269250+0x104
+80269374 orphan stwu prologue after blr, inside fn_80269250+0x124
+802693C0 orphan stwu prologue after blr, inside fn_80269250+0x170
+80269580 orphan stwu prologue after blr, inside fn_802694F8+0x88
+802695DC orphan stwu prologue after blr, inside fn_802694F8+0xE4
+802695FC orphan stwu prologue after blr, inside fn_802694F8+0x104
+8026961C orphan stwu prologue after blr, inside fn_802694F8+0x124
+80269694 orphan empty function (blr) after blr, inside fn_802694F8+0x19C
+80269758 orphan stwu prologue after blr, inside fn_802696D0+0x88
+802697B4 orphan stwu prologue after blr, inside fn_802696D0+0xE4
+802697D4 orphan stwu prologue after blr, inside fn_802696D0+0x104
+802697F4 orphan stwu prologue after blr, inside fn_802696D0+0x124
+8026986C orphan stwu prologue after blr, inside fn_802696D0+0x19C
+803075B4 orphan tail thunk (b) after b, inside fn_803074E8+0xCC
+803135D8 orphan tail thunk (b) after b, inside fn_803135A8+0x30
+80313618 orphan tail thunk (b) after b, inside fn_803135A8+0x70
+8031365C orphan tail thunk (b) after b, inside fn_803135A8+0xB4
+80313750 orphan tail thunk (b) after b, inside fn_803135A8+0x1A8
+80316240 orphan tail thunk (b) after b, inside fn_80316198+0xA8
+803192D8 orphan tail thunk (b) after b, inside fn_803192A4+0x34
+80319320 orphan tail thunk (b) after b, inside fn_803192A4+0x7C
+80319374 orphan tail thunk (b) after b, inside fn_803192A4+0xD0
+803194D4 orphan tail thunk (b) after b, inside fn_80319484+0x50
+80319DEC orphan tail thunk (b) after b, inside fn_80319DB8+0x34
+80319E34 orphan tail thunk (b) after b, inside fn_80319DB8+0x7C
+80319E88 orphan tail thunk (b) after b, inside fn_80319DB8+0xD0
+8031A448 orphan tail thunk (b) after b, inside fn_8031A348+0x100
+8031A760 orphan tail thunk (b) after b, inside fn_8031A6F0+0x70
+8031A948 orphan tail thunk (b) after b, inside fn_8031A6F0+0x258
+803266B4 orphan stwu prologue after b, inside fn_80326570+0x144
+80326858 orphan stwu prologue after b, inside fn_80326718+0x140

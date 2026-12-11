@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The phone app: a 2D landscape Activity that loads libsuperslam.so through
+     android.app.NativeActivity, so there is no Java source at all. No Gradle and no
+     manifest merger either, which is why everything an app needs is written out here.
+
+     This is not the headset app (vendor/gcn-recomp/android/AndroidManifest.xml.in): that
+     one declares VR head tracking as a required feature and asks for the OpenXR loader's
+     permissions, either of which would keep this APK out of a phone's app list. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          package="io.github.superslam.recomp"
+          android:versionCode="1"
+          android:versionName="0.1">
+
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
+
+    <!-- The renderer is GL ES 3.2 (vendor/gcn-recomp/docs/graphics.md). -->
+    <uses-feature android:glEsVersion="0x00030002" android:required="true" />
+    <!-- A touchscreen is how the game is played; a controller is optional and better
+         where there is one. Both are soft requirements so the app installs on anything
+         that has the GL ES version. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+
+    <!-- The disc image is read from the app's own external files directory, which needs
+         no runtime permission on API 29+. When there is no image there, the native
+         launcher (android/launcher.cpp) browses shared storage for one, which on API 30+
+         can only work with All files access: MANAGE_EXTERNAL_STORAGE, granted once from
+         the system's Settings screen that the launcher's first row opens. There is no
+         dex here, so the SAF's Activity-based picker is not an option. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
+    <application android:label="Crumpetdash"
+                 android:icon="@mipmap/ic_launcher"
+                 android:hasCode="false"
+                 android:debuggable="true"
+                 android:extractNativeLibs="true"
+                 android:hardwareAccelerated="true">
+
+        <!-- landscape: the game draws a 4:3 picture, and a phone turned sideways is where
+             the touch pad's two halves fit under the thumbs. -->
+        <activity android:name="android.app.NativeActivity"
+                  android:label="Crumpetdash"
+                  android:exported="true"
+                  android:launchMode="singleTask"
+                  android:screenOrientation="sensorLandscape"
+                  android:resizeableActivity="false"
+                  android:configChanges="screenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|uiMode|density">
+            <meta-data android:name="android.app.lib_name" android:value="superslam" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

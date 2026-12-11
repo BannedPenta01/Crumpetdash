@@ -1,0 +1,22 @@
+# Local tools, downloaded upstream references and package archives
+.tools/
+
+# Disc-derived data, generated C, native objects and run diagnostics
+build/
+rom/
+saves/
+
+# Guest memory dumps, local archives and packaged binaries: third-party game data or
+# build output, never upload (the debug keystore lives under build/ above)
+*.bin
+*.zip
+*.apk
+*.so
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Local editor/OS files
+.DS_Store
+*.swp

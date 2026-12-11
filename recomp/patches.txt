@@ -1,0 +1,2 @@
+# No SuperSlam instruction patches are known yet.
+# Shrek XL's patches are game-specific and intentionally are not reused here.

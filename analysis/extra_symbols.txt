@@ -1,0 +1,9 @@
+# Function starts the static analysis cannot see, added by hand (find_functions.py takes
+# this as its optional <extra starts file>; tools/prepare.py passes it).
+#
+# 800034A0 is a real function the DOL linker left in the data gap between .init and
+# .text: fn_80196ED0 calls it indirectly and the boot stopped with
+# "call_indirect: no function at 800034A0 (lr=80196EFC)". It is not inside any text
+# section, so no seed (bl target, data pointer, lis/addi pair) could place it.
+# Format: ADDR [name].
+800034A0 fn_800034A0

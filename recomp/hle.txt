@@ -1,0 +1,6 @@
+# Function bodies replaced by gcn-recomp's host-side OS implementations.
+OSSaveContext
+OSLoadContext
+OSReport
+OSPanic
+OSResetSystem
