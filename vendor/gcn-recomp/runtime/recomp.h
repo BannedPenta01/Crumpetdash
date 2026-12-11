@@ -428,6 +428,10 @@ void rels_linked(uint32_t module_info);
 void rels_unlinked(uint32_t module_info);
 
 void call_indirect(CPU* c, uint32_t addr);
+/* Interpret PowerPC code at `addr` in guest RAM (interp.cpp): the loadable stage
+ * modules that have no recompiled function. Reached from call_indirect when no
+ * function, module binding or interior entry matches. */
+void interp_call(CPU* c, uint32_t addr);
 /* An indirect call (bctrl, blrl) with the table lookup inline: one slot per instruction word in
    1 MB buckets (cpu.cpp). Through call_indirect, which also binds the game's loaded modules,
    only when the slot is empty -- otherwise every function pointer and virtual call was two C

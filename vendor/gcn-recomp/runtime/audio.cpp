@@ -195,10 +195,42 @@ static void mix_stereo(int16_t* out, int frames) {
                                              MAX_DMA_RATE * 300 / 1000);
             }
             if (!g_ring_filling) {
-                size_t a = g_ring_r, b = (g_ring_r + 1) % cap;
-                double f = g_dma_pos;
-                l = (int32_t)(g_ring[2 * a] * (1 - f) + g_ring[2 * b] * f);
-                r = (int32_t)(g_ring[2 * a + 1] * (1 - f) + g_ring[2 * b + 1] * f);
+                const double f = g_dma_pos;
+                if (g_ring_count >= 24) {
+                    // Windowed-sinc interpolation (16 taps, Blackman window).
+                    // Linear interpolation imaged harshly when a 32 kHz stream
+                    // was stretched to 48 kHz -- heard as crackly, thin highs.
+                    // Taps reach seven frames into consumed history (still in
+                    // the ring behind the read point) and eight ahead (guarded
+                    // by the count test); below that, linear is the fallback.
+                    constexpr double kPi = 3.14159265358979323846;
+                    double sl = 0, sr = 0, sw = 0;
+                    for (int k = -7; k <= 8; k++) {
+                        const double x = (double)k - f;
+                        double wgt;
+                        if (x == 0.0) {
+                            wgt = 1.0;
+                        } else {
+                            const double ax = x < 0 ? -x : x;
+                            if (ax >= 8.0) continue;
+                            const double win = 0.42 + 0.5 * std::cos(kPi * x / 8.0) +
+                                               0.08 * std::cos(2.0 * kPi * x / 8.0);
+                            wgt = (std::sin(kPi * x) / (kPi * x)) * win;
+                        }
+                        const size_t idx = (size_t)(((long long)g_ring_r + k + (long long)cap) % (long long)cap);
+                        sl += g_ring[2 * idx] * wgt;
+                        sr += g_ring[2 * idx + 1] * wgt;
+                        sw += wgt;
+                    }
+                    if (sw != 0.0) {
+                        l = (int32_t)(sl / sw);
+                        r = (int32_t)(sr / sw);
+                    }
+                } else {
+                    const size_t a = g_ring_r, b = (g_ring_r + 1) % cap;
+                    l = (int32_t)(g_ring[2 * a] * (1 - f) + g_ring[2 * b] * f);
+                    r = (int32_t)(g_ring[2 * a + 1] * (1 - f) + g_ring[2 * b + 1] * f);
+                }
                 g_dma_pos += step;
                 while (g_dma_pos >= 1.0 && g_ring_count > 1) {
                     g_dma_pos -= 1.0;
@@ -222,7 +254,18 @@ static void mix_stereo(int16_t* out, int frames) {
         counter_frac -= elapsed;
         for (int i = 0; i < frames; i++) {
             if (g_dtk_buf_pos + 2 > g_dtk_buf.size() && !dtk_decode_block()) break;
+            // Linear interpolation to the next sample: this path used to emit
+            // each 32 kHz sample held until the next landed, a staircase that
+            // crackles at 48 kHz output. Decoding for the next sample may erase
+            // the consumed prefix (and reset the position); the fraction still
+            // belongs to the sample now at the position.
+            if (g_dtk_buf_pos + 4 > g_dtk_buf.size()) dtk_decode_block();
             int32_t l = g_dtk_buf[g_dtk_buf_pos], r = g_dtk_buf[g_dtk_buf_pos + 1];
+            if (g_dtk_buf_pos + 4 <= g_dtk_buf.size() && g_dtk_pos < 1.0) {
+                const double fr = g_dtk_pos;
+                l = (int32_t)(l * (1.0 - fr) + g_dtk_buf[g_dtk_buf_pos + 2] * fr);
+                r = (int32_t)(r * (1.0 - fr) + g_dtk_buf[g_dtk_buf_pos + 3] * fr);
+            }
             out[2 * i] = (int16_t)std::clamp(out[2 * i] + l * vl / 255, -32768, 32767);
             out[2 * i + 1] = (int16_t)std::clamp(out[2 * i + 1] + r * vr / 255, -32768, 32767);
             g_dtk_pos += step;

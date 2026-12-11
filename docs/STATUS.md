@@ -153,6 +153,27 @@ The phone build writes every runtime log line plus a per-second heartbeat, batch
 and a guest register dump to `Android/media/io.github.superslam.recomp/superslam.log`,
 so a device run can be read back from this sandbox without adb.
 
+- **Stage-module crashes fixed by a PPC interpreter fallback; audio crackle reduced
+  at the source (2026-12-11).** Happy Birthday Mongo and Kung Fu Dojo load PPC code
+  modules into RAM at 0x8105xxxx and call into them (`FATAL: call_indirect: no
+  function at 8105BBFC (lr=80302554)`); this build has no extracted modules
+  (`g_recomp_modules = 0`), so dispatch fatals. `call_indirect` now falls back to
+  `interp_call` (`vendor/gcn-recomp/runtime/interp.cpp`): a PowerPC interpreter
+  mirroring `ppc.py` semantics instruction for instruction (CR/XER/FPRF, paired
+  singles, the hle_* machine helpers), executing the module bytes where they lie
+  and delegating branches/calls into recompiled functions back through
+  call_indirect. Returns are tracked on a local stack (external calls may clobber
+  LR); a 100M-instruction budget turns a wild pointer into a named fatal with the
+  entry and pc. On audio: the log showed healthy ring/AX stats but recurring
+  `[aid]` DMA-replay streaks, whose hard-silence substitution crackled at the
+  edges. The DMA now first gives a late guest up to six rechecks (an eighth of a
+  block apart) to queue its next buffer before starting a would-be repeat, and
+  concealed repeats crossfade at the loop point and fade out, with the next real
+  block faded in; streak lengths are logged. The mixer's 32->48 kHz linear
+  interpolation became a 16-tap Blackman windowed-sinc (linear fallback when the
+  ring is shallow), and the DTK path interpolates instead of sample-and-holding.
+  The 440 Hz host test still measures 440 Hz at both AI rates.
+
 - **Settings credits, immersive bars, remembered folder, music pause, and a Cheats
   page (2026-12-11).** The settings page foot now credits BannedPenta01 AKA Jan Michael
   (with a hand-drawn Puerto Rican flag, since the serif bakes ASCII only) and states

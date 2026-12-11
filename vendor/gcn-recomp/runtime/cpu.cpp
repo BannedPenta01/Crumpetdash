@@ -271,6 +271,13 @@ extern "C" void call_indirect(CPU* c, uint32_t addr) {
         // Inside a function: a resume point, not a call target.
         if (enter_interior(c, addr)) return;
     }
+    // No recompiled function: the game loads whole PPC modules into RAM and calls
+    // into them (the stage crashes at 8105BBFC were exactly this). Interpret the
+    // bytes where they lie; the interpreter calls back here for recompiled code.
+    if ((addr & 3) == 0 && (addr & 0x3FFFFFFFu) < RAM_SIZE) {
+        interp_call(c, addr);
+        return;
+    }
     // GCN_RAM_DUMP=<path>: the guest RAM at this failure, for finding out what the code at
     // `addr` is and where it came from.
     if (const char* path = getenv("GCN_RAM_DUMP")) {

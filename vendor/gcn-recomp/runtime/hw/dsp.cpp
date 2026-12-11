@@ -165,14 +165,21 @@ static uint64_t g_aid_due;
 // byte-identical content as the block before it, in a block during which the guest never
 // wrote a new address, is a replay of a frame the guest has not replaced -- and replaying
 // a 5 ms frame dozens of times a second is a loud buzz, far more objectionable than the
-// gap it came from. Those are delivered as silence instead (see aid_block_done) and
-// counted in the log. A guest that refills the same buffer with new content, or that
-// re-queues the address each frame, is not affected: the content differs, or the address
-// was written during the block.
+// gap it came from. Two defences, in order (see aid_start_block/aid_block_done): first
+// give a merely-late guest a few retries to queue its next buffer before the block is
+// started at all; if it still has not, deliver the repeat faded out (crossfaded at the
+// loop point, ramping to silence over the block, next real block faded in) instead of
+// a hard-edged hole, and count it in the log. A guest that refills the same buffer
+// with new content, or that re-queues the address each frame, is not affected: the
+// content differs, or the address was written during the block.
 static uint64_t g_aid_started;   // when the block in flight started
 static bool g_aid_queued;        // the guest has written the address since then
+static bool g_aid_prev_valid;    // a block has been delivered (for the hold test)
+static uint32_t g_aid_prev_addr;
+static bool g_aid_last_queued;   // the guest wrote an address during that block
+static int g_aid_hold;           // retries spent waiting for a late guest to queue
 
-static void aid_start_block() {
+static void aid_begin_block() {
     g_aid_cur_addr = g_aid_addr;
     g_aid_blocks_left = g_aid_ctrl & 0x7FFF;
     // The interrupt fires when a DMA starts, so the game can queue the next buffer.
@@ -190,6 +197,25 @@ static void aid_start_block() {
     g_aid_started = now;
     g_aid_queued = false;
     event_schedule(std::max(g_aid_due, now + dur / 32), aid_block_done);
+}
+
+static void aid_start_block() {
+    // Starting this block would replay the previous address, and the guest wrote
+    // no new address during it: it is late, not absent (a guest that never queues
+    // again is handled by the bounded retries expiring). Give it up to six
+    // rechecks spaced an eighth of a block apart in guest time -- the ring's
+    // cushion covers the wait -- before starting the repeat anyway.
+    if (g_aid_prev_valid && g_aid_addr == g_aid_prev_addr && !g_aid_last_queued &&
+        g_aid_hold < 6) {
+        uint32_t bytes = (g_aid_ctrl & 0x7FFF) * 32;
+        uint64_t dur = (uint64_t)bytes / 4 * TB_FREQ / ai_dma_sample_rate();
+        if (!dur) dur = TB_FREQ / 1000;
+        g_aid_hold++;
+        event_schedule(now_ticks() + dur / 8, aid_start_block);
+        return;
+    }
+    g_aid_hold = 0;
+    aid_begin_block();
 }
 
 uint64_t g_aid_frames_delivered;   // for GCN_CLOCKLOG: what the DMA has handed the device
@@ -241,29 +267,83 @@ static void aid_block_done() {
         static uint32_t prev_addr, prev_len;
         static uint64_t prev_hash;
         static int repeat_total, repeat_streak, streaks_logged;
+        static bool prev_concealed;
+        static int16_t prev_tail[64];  // last 32 frames delivered (big-endian), for the loop crossfade
+        static long long conceal_total;
         const bool replay = prev_valid && !g_aid_queued && g_aid_cur_addr == prev_addr &&
                             bytes == prev_len && hash == prev_hash;
-        if (replay) {
-            // Silence instead of the same frame again (see the note above aid_start_block).
-            static std::vector<int16_t> silence;
-            if (silence.size() < (size_t)bytes / 2) silence.assign((size_t)bytes / 2, 0);
-            audio_push_dma(silence.data(), bytes / 4);
-            if (++repeat_streak == 1 && streaks_logged < 20) {
-                streaks_logged++;
-                fprintf(stderr, "[aid] guest did not queue a new buffer: %08X replayed, silence instead\n",
-                        g_aid_cur_addr);
-            } else if (repeat_streak % 200 == 0)
-                fprintf(stderr, "[aid] %d blocks replayed and silenced in a row (%d total)\n",
-                        repeat_streak, repeat_total);
-            repeat_total++;
+        const uint32_t frames = bytes / 4;
+        if (replay || prev_concealed) {
+            // Concealment, in a scratch copy (the payload is the guest's RAM):
+            // a replay crossfades in from the previous block's tail for 32 frames
+            // (smoothing the loop point), then fades out to silence over the rest
+            // of the block; the first real block after a streak fades back in over
+            // 96 frames. Hard edges are what made the old silence substitution
+            // itself crackle. The common case (neither) pushes the payload as-is.
+            static std::vector<int16_t> scratch;
+            scratch.assign((size_t)frames * 2, 0);
+            auto be_sample = [&](const uint8_t* p) -> int32_t {
+                uint16_t u;
+                std::memcpy(&u, p, 2);
+                return (int32_t)(int16_t)GCN_BSWAP16(u);
+            };
+            auto enc = [&](int32_t v) -> int16_t {
+                if (v > 32767) v = 32767;
+                if (v < -32768) v = -32768;
+                return (int16_t)GCN_BSWAP16((uint16_t)(int16_t)v);
+            };
+            for (uint32_t f = 0; f < frames; f++) {
+                for (int ch = 0; ch < 2; ch++) {
+                    int32_t v = be_sample(payload + 2 * (2 * f + ch));
+                    if (replay) {
+                        if (f < 32) {
+                            const double t = (double)(f + 1) / 32.0;
+                            const int32_t pv = be_sample((const uint8_t*)&prev_tail[2 * f + ch]);
+                            v = (int32_t)(pv * (1.0 - t) + v * t);
+                        } else {
+                            const double g = 1.0 - (double)(f - 32) / (double)(frames > 32 ? frames - 32 : 1);
+                            v = (int32_t)(v * g);
+                        }
+                    } else if (f < 96) {
+                        v = (int32_t)(v * ((double)(f + 1) / 96.0));
+                    }
+                    scratch[2 * f + ch] = enc(v);
+                }
+            }
+            audio_push_dma(scratch.data(), frames);
+            const uint32_t tail = frames < 32 ? frames : 32;
+            std::memcpy(prev_tail, scratch.data() + (size_t)(frames - tail) * 2,
+                        (size_t)tail * 2 * sizeof(int16_t));
+            if (tail < 32) std::memset(prev_tail + tail * 2, 0, (size_t)(32 - tail) * 2 * sizeof(int16_t));
         } else {
-            repeat_streak = 0;
-            audio_push_dma((const int16_t*)payload, bytes / 4);
+            audio_push_dma((const int16_t*)payload, frames);
+            const uint32_t tail = frames < 32 ? frames : 32;
+            std::memcpy(prev_tail, payload + (size_t)(frames - tail) * 4,
+                        (size_t)tail * 2 * sizeof(int16_t));
+            if (tail < 32) std::memset(prev_tail + tail * 2, 0, (size_t)(32 - tail) * 2 * sizeof(int16_t));
         }
+        if (replay) {
+            conceal_total += frames;
+            repeat_total++;
+            if (++repeat_streak % 200 == 0)
+                fprintf(stderr, "[aid] %d blocks replayed and concealed in a row (%d total)\n",
+                        repeat_streak, repeat_total);
+        } else if (repeat_streak > 0) {
+            if (streaks_logged < 50) {
+                streaks_logged++;
+                fprintf(stderr, "[aid] replay streak ended: %d blocks concealed (%lld frames, %d total)\n",
+                        repeat_streak, conceal_total, repeat_total);
+            }
+            repeat_streak = 0;
+        }
+        prev_concealed = replay;
         prev_valid = true;
         prev_addr = g_aid_cur_addr;
         prev_len = bytes;
         prev_hash = hash;
+        g_aid_prev_valid = true;
+        g_aid_prev_addr = g_aid_cur_addr;
+        g_aid_last_queued = g_aid_queued;
     }
     if (bytes) aid_capture((const int16_t*)phys_ptr(g_aid_cur_addr), bytes / 4, now_ticks() > g_aid_due, g_aid_cur_addr, g_aid_queued);
     g_aid_frames_delivered += bytes / 4;
@@ -290,6 +370,10 @@ void dsp_restart() {
     g_aid_running = false;
     g_aid_due = g_aid_started = 0;
     g_aid_queued = false;
+    g_aid_prev_valid = false;
+    g_aid_prev_addr = 0;
+    g_aid_last_queued = false;
+    g_aid_hold = 0;
     dsp_mail_clear();
     dsp_hle_restart();
 }
