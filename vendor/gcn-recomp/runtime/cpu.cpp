@@ -223,6 +223,36 @@ static bool enter_interior(CPU* c, uint32_t addr) {
     return false;
 }
 
+// Competitive-code call skips (see recomp.h): the three ShrekBoards Gecko codes
+// for G2RE52 nop out one `bl` each. In the recompilation those call sites are
+// direct C calls, so the skip is recognised at the callee's ENTER by the return
+// address the caller left in LR:
+//
+//   CHEAT_SKIP_ITEMS     800D3FE0: bl 8022E734   (return site 800D3FE4)
+//   CHEAT_SKIP_TRIGGERS  8011E6FC: bl 801CAF00   (return site 8011E700)
+//   CHEAT_SKIP_SPITTERS  8011DCD0: bl 801CAF00   (return site 8011DCD4)
+static std::atomic<int> g_cheat_skip[CHEAT_SKIP_COUNT];
+
+void cheat_set(int id, bool on) {
+    if (id >= 0 && id < CHEAT_SKIP_COUNT)
+        g_cheat_skip[id].store(on ? 1 : 0, std::memory_order_relaxed);
+}
+
+bool cheat_skip_call(CPU* c, uint32_t addr) {
+    switch (addr) {
+    case 0x8022E734:
+        return g_cheat_skip[CHEAT_SKIP_ITEMS].load(std::memory_order_relaxed) && c->lr == 0x800D3FE4u;
+    case 0x801CAF00:
+        if (c->lr == 0x8011E700u)
+            return g_cheat_skip[CHEAT_SKIP_TRIGGERS].load(std::memory_order_relaxed) != 0;
+        if (c->lr == 0x8011DCD4u)
+            return g_cheat_skip[CHEAT_SKIP_SPITTERS].load(std::memory_order_relaxed) != 0;
+        return false;
+    default:
+        return false;
+    }
+}
+
 extern "C" void call_indirect(CPU* c, uint32_t addr) {
     // Address 0 is a valid "null callback" in the SDK: optional hooks that aren't set.
     // Real hardware treats a null function pointer as a no-op; we do the same.

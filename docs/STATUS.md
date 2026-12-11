@@ -153,6 +153,27 @@ The phone build writes every runtime log line plus a per-second heartbeat, batch
 and a guest register dump to `Android/media/io.github.superslam.recomp/superslam.log`,
 so a device run can be read back from this sandbox without adb.
 
+- **Settings credits, immersive bars, remembered folder, music pause, and a Cheats
+  page (2026-12-11).** The settings page foot now credits BannedPenta01 AKA Jan Michael
+  (with a hand-drawn Puerto Rican flag, since the serif bakes ASCII only) and states
+  the frontend was made with an AI agent entirely on a phone. The window runs in
+  sticky-immersive mode (`hide_system_bars` in phone_main.cpp, re-applied on window
+  bind and focus gain), so the status and three-button bars hide until swiped back.
+  The image list's folder persists as `launcher.directory` in settings.ini and is
+  restored on launch (validated as a directory first); the menu music pauses on
+  background and resumes on return (`pause_music`/`resume_music`, driven from
+  APP_CMD_PAUSE/GAINED_FOCUS) instead of playing unseen. Settings gained a **Cheats**
+  page (`android/cheats.h`) holding the G2RE52 codes that can work in a recompilation,
+  from the ShrekBoards/Dolphin set: Unlock Everything and Debug Camera are memory
+  writes held by a poller in phone_main.cpp (`mem_w32` four times a second, since the
+  game clears the word while booting); the competitive Disable Items / Triggers /
+  Spitters codes nop out single `bl` instructions, which in translated C becomes a
+  runtime skip at the callee's ENTER when LR is exactly the patched return site
+  (`cheat_skip_call` in cpu.cpp, ids in recomp.h). Instruction-patch codes with no
+  recompilation equivalent (stage replacements, Force PAL60, the 16:9 poke this
+  frontend already does as a setting) are not listed rather than shown as dead
+  toggles. Toggles persist as `[cheats]` keys in settings.ini.
+
 - **NET panel: the overlap fixed, bigger targets, press feedback, BACK (2026-12-11).**
   A phone screenshot showed the hint line drawn across the HOST/JOIN row and Main-page
   buttons under Join-page status text. Both were anchoring mistakes: the hint was placed

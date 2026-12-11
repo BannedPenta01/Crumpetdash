@@ -78,21 +78,32 @@ static inline void wr_pop(CPU* c) {
 void debug_watch_check(CPU* c, uint32_t fn);
 void debug_watch_store(CPU* c, uint32_t pc, uint32_t ea);
 void debug_watch_load(uint32_t pc, uint32_t ea);
-#define ENTER(addr) (wr_push(c, (addr)), debug_watch_check(c, (addr)))
+#define ENTER(addr) do { if (cheat_skip_call(c, (addr))) return; wr_push(c, (addr)); debug_watch_check(c, (addr)); } while (0)
 #define WATCH_STORE(pc, ea) debug_watch_store(c, (pc), (ea))
 #define WATCH_LOAD(pc, ea) debug_watch_load((pc), (ea))
 #define EXIT() wr_pop(c)
 #elif defined(GCN_TRACE_CALLS)
-#define ENTER(addr) wr_push(c, (addr))
+#define ENTER(addr) do { if (cheat_skip_call(c, (addr))) return; wr_push(c, (addr)); } while (0)
 #define WATCH_STORE(pc, ea) ((void)0)
 #define WATCH_LOAD(pc, ea) ((void)0)
 #define EXIT() wr_pop(c)
 #else
-#define ENTER(addr) ((void)0)
+#define ENTER(addr) do { if (cheat_skip_call(c, (addr))) return; } while (0)
 #define WATCH_STORE(pc, ea) ((void)0)
 #define WATCH_LOAD(pc, ea) ((void)0)
 #define EXIT() ((void)0)
 #endif
+
+/* Competitive Gecko codes that patch a `bl` to a nop (the ShrekBoards set for
+ * G2RE52): in a recompilation the patch cannot be a byte in guest RAM, so the
+ * equivalent is taken here -- at the callee's entry, when the return address is
+ * exactly the patched call site and the cheat is on, the call is skipped, which
+ * is what the nop did (registers preserved, body never runs). The caller sets
+ * LR to the return site before every call, direct or indirect, so ENTER sees it.
+ * Ids are the frontend's (android/cheats.h); cheat_set is called from there. */
+enum CheatSkipId { CHEAT_SKIP_ITEMS = 0, CHEAT_SKIP_TRIGGERS = 1, CHEAT_SKIP_SPITTERS = 2, CHEAT_SKIP_COUNT = 3 };
+void cheat_set(int id, bool on);
+bool cheat_skip_call(CPU* c, uint32_t addr);
 
 /* Guest heap tracing (runtime/heap_trace.cpp). A game's patches.txt splices these into
    OSAllocFromHeap's entry and both of its returns and into OSFreeToHeap's entry; the entry

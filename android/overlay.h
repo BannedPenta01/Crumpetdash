@@ -39,6 +39,12 @@ void overlay_draw_menu(float w, float h, float alpha, const MenuGesture& menu);
 // the game behind it and owns every touch while it is open.
 void overlay_draw_net(const OverlayLayout& L, float w, float h, const NetView& net);
 
+// The credit and disclaimer at the foot of the settings page: who made this
+// frontend, and how (an AI agent, entirely on a phone). The flag beside the
+// credit is drawn, not typeset -- the serif font bakes ASCII 32..126 only, so
+// no emoji glyph exists to draw.
+void overlay_draw_credit(float w, float h);
+
 // The book plate the launcher shows while the game is loading: a parchment page with the
 // gold rule, the title in the serif face and a progress bar, drawn the same way.
 void overlay_draw_loading(float w, float h, const char* title, float progress);

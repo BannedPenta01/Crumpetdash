@@ -16,6 +16,8 @@
 #include <vector>
 #include <android/input.h>
 
+#include "cheats.h"
+
 struct android_app;
 
 // What the settings page changes: the picture's shape and size, the retrace rate the
@@ -65,6 +67,16 @@ public:
     void frame(float w, float h);
     // Focus came back -- the player may just have granted access in Settings.
     void on_focus();
+    // The app went to the background / came back: the menu music pauses with it and
+    // resumes where it left off, instead of playing on unseen (or needing a restart).
+    void pause_music();
+    void resume_music();
+    // Whether cheat i (ui::kCheats) is on. The phone frontend's memory-write poller
+    // reads these while the guest runs.
+    bool cheat_on(int i) const { return i >= 0 && i < ui::kNumCheats && m_cheat_on[i]; }
+    // Push the SkipCall cheats' flags into the runtime (cheat_set). Called when they
+    // are loaded and whenever one is toggled.
+    void apply_cheat_flags();
 
 private:
     struct Entry {
@@ -72,14 +84,16 @@ private:
         bool dir;
     };
 
-    // Which page of the book is showing: the image list, or the settings.
-    enum class Page { Browse, Settings };
+    // Which page of the book is showing: the image list, the settings, or the cheats.
+    enum class Page { Browse, Settings, Cheats };
 
     void relist();                        // re-read the current directory
     void build_labels(float w, float h);  // the rows of the browse page
     void build_settings(float w, float h);  // the rows of the settings page
+    void build_cheats(float w, float h);    // the rows of the cheats page
     void activate(int row);               // a tapped row of the image list
     void activate_settings(int row);      // a tapped row of the settings page
+    void activate_cheats(int row);        // a tapped row of the cheats page
     void apply_settings();                // push the values into the runtime
     void save_settings() const;           // write settings.ini
     bool storage_manager() const;         // Environment.isExternalStorageManager()
@@ -103,8 +117,11 @@ private:
     bool m_grant = false;             // show the "all files access" row
     bool m_grant_asked = false;       // the row was tapped: Settings may have blocked it
     bool m_active = false, m_done = false;
+    bool m_cheat_on[ui::kNumCheats] = {};
+    std::string m_saved_dir;          // the directory settings.ini remembers (launcher.directory)
 
-    // Menu music: started when the launcher is shown, stopped when it finishes.
+    // Menu music: started when the launcher is shown, stopped when it finishes,
+    // paused while the app is in the background.
     void start_music();
     void stop_music();
     void cleanup_music();
@@ -113,4 +130,5 @@ private:
     jobject m_media_player = nullptr;     // android.media.MediaPlayer
     jobject m_activity_ref = nullptr;     // global ref to the activity
     bool m_music_started = false;
+    bool m_music_paused = false;          // paused by backgrounding; resume on return
 };

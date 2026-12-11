@@ -835,6 +835,42 @@ int overlay_list_row_at(float x, float y, int count, float w, float h) {
     return (i < 0 || i >= count) ? -1 : i;
 }
 
+void overlay_draw_credit(float w, float h) {
+    const ListLayout L = overlay_list_layout(w, h);
+    font_set_screen(w, h);
+    const float lh = font_line_height();
+    const char* credit = "BannedPenta01 AKA Jan Michael";
+    const float tw = font_width(credit);
+    const float fw = lh * 1.5f, fh = lh * 0.72f, gap = lh * 0.35f;
+    const float y3 = h - L.p - lh * 0.9f;
+    const float y2 = y3 - lh * 1.15f;
+    const float y1 = y2 - lh * 1.15f;
+
+    // The Puerto Rican flag beside the credit: five stripes, the blue triangle at
+    // the hoist, a white star. Drawn because the serif has no emoji glyph.
+    std::vector<float> v;
+    const float fx = w * 0.5f - (tw + gap + fw) * 0.5f + tw + gap;
+    const float fy = y1 - lh * 0.78f;
+    const uint32_t red = 0xCE1126FFu, blue = 0x0076BCFFu, white = 0xFFFFFFFFu;
+    for (int i = 0; i < 5; i++)
+        quad(v, fx, fy + fh * i / 5.0f, fw, fh / 5.0f + 1.0f, i % 2 ? white : red);
+    const float tri[6] = {fx, fy, fx, fy + fh, fx + fw * 0.42f, fy + fh * 0.5f};
+    poly(v, tri, 3, blue);
+    disc(v, fx + fw * 0.15f, fy + fh * 0.5f, fh * 0.09f, white, 10);
+    flush(v, w, h);
+
+    font_set_screen(w, h);
+    font_draw(w * 0.5f - (tw + gap + fw) * 0.5f, y1, credit, kBook.page_ink);
+    font_draw_centred(w * 0.5f, y2,
+                      fit("Made with an AI agent, entirely on a phone - no PC was used.",
+                          L.x1 - L.x0).c_str(),
+                      kBook.board);
+    font_draw_centred(w * 0.5f, y3,
+                      fit("Fan-made project. Play only a disc image you own.",
+                          L.x1 - L.x0).c_str(),
+                      kBook.board);
+}
+
 void overlay_shutdown() {
     if (g_vbo) glDeleteBuffers(1, &g_vbo);
     if (g_vao) glDeleteVertexArrays(1, &g_vao);

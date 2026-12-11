@@ -485,7 +485,7 @@ const int kNumCpu = 6;
 
 // What a row of the settings page changes; build_settings orders a subset of these so a
 // short screen shows the ones that matter (see there).
-enum SettingRow { kSetPerf, kSetLow, kSetAspect, kSetRate, kSetScale, kSetAa, kSetCpu, kSetBack };
+enum SettingRow { kSetPerf, kSetLow, kSetAspect, kSetRate, kSetScale, kSetAa, kSetCpu, kSetCheats, kSetBack };
 
 const char* const kSettingsHint =
     "Tap a row to change it. A higher frame rate can run a retrace-paced game faster";
@@ -730,6 +730,7 @@ void Launcher::activate(int row) {
         m_cwd = e.path;
         m_status = m_cwd;
         relist();
+        save_settings();  // remember this folder for the next launch
         if (m_entries.empty()) m_status = "No disc images in this folder";
         return;
     }
@@ -744,6 +745,8 @@ void Launcher::activate(int row) {
         return;
     }
     m_image = e.path;
+    save_settings();  // the game's own folder is where the next launch should land
+    apply_cheat_flags();
     m_active = false;
     m_done = true;
     stop_music();
@@ -778,11 +781,14 @@ void Launcher::build_settings(float w, float h) {
     rows.push_back({kSetScale, std::string("Resolution: ") + kScaleNames[m_video.scale - 1]});
     rows.push_back({kSetAa, std::string("Anti-aliasing: ") + kAaNames[m_video.aa]});
     rows.push_back({kSetCpu, std::string("CPU speed: ") + kCpuNames[m_video.cpu]});
+    rows.push_back({kSetCheats, "Cheats: unlock everything and competitive codes"});
     rows.push_back({kSetBack, "Back to the images"});
 
     // A short screen keeps what a player needs to get a picture and get out: the two
-    // one-tap modes go first, then the CPU speed.
-    const int visible = ui::overlay_list_layout(w, h).visible;
+    // one-tap modes go first, then the CPU speed. Two rows are also reserved at the
+    // foot of the page for the credit lines (overlay_draw_credit).
+    int visible = ui::overlay_list_layout(w, h).visible - 2;
+    if (visible < 5) visible = 5;
     while ((int)rows.size() > visible && rows.size() > 6) rows.erase(rows.begin());
     while ((int)rows.size() > visible && rows.size() > 5) rows.erase(rows.begin() + 4);
 
@@ -831,6 +837,10 @@ void Launcher::activate_settings(int row) {
     case kSetCpu:
         m_video.cpu = (m_video.cpu + 1) % kNumCpu;
         break;
+    case kSetCheats:
+        m_screen = Page::Cheats;
+        m_press = -1;
+        return;
     case kSetBack:
         m_screen = Page::Browse;
         m_status = "Choose the disc image to play";
@@ -846,6 +856,45 @@ void Launcher::activate_settings(int row) {
     LOGI("settings: aspect %s, %s, %s, %s, cpu %s", kAspects[m_video.aspect].key,
          m_video.unlimited ? "unlimited" : kRates[m_video.rate].name, kScaleNames[m_video.scale - 1],
          kAaNames[m_video.aa], kCpuNames[m_video.cpu]);
+}
+
+void Launcher::apply_cheat_flags() {
+    for (int i = 0; i < ui::kNumCheats; i++) {
+        const ui::CheatDef& c = ui::kCheats[i];
+        if (c.kind == ui::CheatKind::SkipCall) cheat_set(c.skip_id, m_cheat_on[i]);
+    }
+}
+
+// The cheats page: one row per cheat (its action is its index in ui::kCheats, or -1
+// for the way back), toggled like the settings rows and saved the same way. Memory
+// codes are not applied here -- the launcher runs before the guest exists -- so the
+// poller in phone_main.cpp holds them once the game is up; SkipCall flags take
+// effect at once (apply_cheat_flags) and are re-pushed when a game is chosen.
+void Launcher::build_cheats(float w, float h) {
+    (void)w;
+    (void)h;
+    m_labels.clear();
+    m_settings_actions.clear();
+    for (int i = 0; i < ui::kNumCheats; i++) {
+        m_labels.push_back(std::string(ui::kCheats[i].name) + (m_cheat_on[i] ? " (on)" : " (off)"));
+        m_settings_actions.push_back(i);
+    }
+    m_labels.push_back("Back to settings");
+    m_settings_actions.push_back(-1);
+}
+
+void Launcher::activate_cheats(int row) {
+    if (row < 0 || row >= (int)m_settings_actions.size()) return;
+    const int action = m_settings_actions[row];
+    if (action < 0) {
+        m_screen = Page::Settings;
+        m_press = -1;
+        return;
+    }
+    m_cheat_on[action] = !m_cheat_on[action];
+    apply_cheat_flags();
+    save_settings();
+    LOGI("cheats: %s %s", ui::kCheats[action].key, m_cheat_on[action] ? "on" : "off");
 }
 
 void Launcher::apply_settings() {
@@ -885,7 +934,7 @@ void Launcher::save_settings() const {
         const char* key;
         std::string value;
     };
-    const std::vector<Owned> owned = {
+    std::vector<Owned> owned = {
         {"display", "aspect", kAspects[m_video.aspect].key},
         {"display", "resolution", std::to_string(m_video.scale)},
         {"graphics", "anti_aliasing", m_video.aa == kFxaa ? "fxaa" : "off"},
@@ -894,6 +943,10 @@ void Launcher::save_settings() const {
         {"emulation", "unlimited_framerate", m_video.unlimited ? "1" : "0"},
         {"emulation", "cpu_speed", cpu},
     };
+    for (int i = 0; i < ui::kNumCheats; i++)
+        owned.push_back({"cheats", ui::kCheats[i].key, m_cheat_on[i] ? "1" : "0"});
+    // Where the image list left off, so a relaunch lands back in the game's folder.
+    owned.push_back({"launcher", "directory", m_cwd});
 
     // Rewrite the lines this page owns and leave the rest of the file -- the desktop
     // menu's other sections, the controls, a game's own switches -- exactly as it was.
@@ -983,6 +1036,12 @@ void Launcher::load_settings(const std::string& ext_dir) {
                 for (int i = 0; i < kNumCpu; i++)
                     if (fabs(kCpuScales[i] - n) < fabs(kCpuScales[best] - n)) best = i;
                 m_video.cpu = best;
+            } else if (key == "launcher.directory") {
+                m_saved_dir = v;
+            } else if (key.rfind("cheats.", 0) == 0) {
+                const std::string name = key.substr(7);
+                for (int i = 0; i < ui::kNumCheats; i++)
+                    if (name == ui::kCheats[i].key) m_cheat_on[i] = atoi(v.c_str()) != 0;
             }
         }
         fclose(f);
@@ -995,9 +1054,13 @@ void Launcher::load_settings(const std::string& ext_dir) {
     m_video.perf = is_perf(m_video);
     m_video.low = is_low(m_video);
     apply_settings();
+    apply_cheat_flags();
     LOGI("settings: aspect %s, %s, %s, %s, cpu %s", kAspects[m_video.aspect].key,
          m_video.unlimited ? "unlimited" : kRates[m_video.rate].name, kScaleNames[m_video.scale - 1],
          kAaNames[m_video.aa], kCpuNames[m_video.cpu]);
+    LOGI("settings: cheats items=%d triggers=%d spitters=%d unlock=%d debugcam=%d, dir=%s",
+         (int)m_cheat_on[1], (int)m_cheat_on[2], (int)m_cheat_on[3], (int)m_cheat_on[0],
+         (int)m_cheat_on[4], m_saved_dir.c_str());
 }
 
 // ---------------------------------------------------------------------------
@@ -1024,6 +1087,12 @@ void Launcher::start(android_app* app, const std::string& ext_dir,
     const size_t at = ext_dir.find("/Android/data/");
     if (at != std::string::npos && at > 0) m_root = ext_dir.substr(0, at);
     m_cwd = m_root;
+    // Land back in the folder the list was left in last time (settings.ini's
+    // launcher.directory, read by load_settings before this runs), if it still exists.
+    if (!m_saved_dir.empty()) {
+        struct stat st;
+        if (stat(m_saved_dir.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) m_cwd = m_saved_dir;
+    }
     m_grant = !storage_manager();
     m_status = m_grant ? "No access yet: tap Grant all files access"
                        : (!initial_status.empty() ? initial_status
@@ -1062,6 +1131,7 @@ bool Launcher::feed(const AInputEvent* ev, float w, float h) {
         src == AINPUT_SOURCE_DPAD || src == AINPUT_SOURCE_MOUSE)
         return false;  // a controller belongs to the system, and the game reads its own
     if (m_screen == Page::Settings) build_settings(w, h);
+    else if (m_screen == Page::Cheats) build_cheats(w, h);
     else build_labels(w, h);
     const int32_t action = AMotionEvent_getAction(ev);
     const int32_t masked = action & AMOTION_EVENT_ACTION_MASK;
@@ -1086,6 +1156,7 @@ bool Launcher::feed(const AInputEvent* ev, float w, float h) {
     case AMOTION_EVENT_ACTION_POINTER_UP:
         if (m_press >= 0 && ui::overlay_list_row_at(x, y, count, w, h) == m_press) {
             if (m_screen == Page::Settings) activate_settings(m_press);
+            else if (m_screen == Page::Cheats) activate_cheats(m_press);
             else activate(m_press);
         }
         m_press = -1;
@@ -1114,11 +1185,15 @@ void Launcher::frame(float w, float h) {
     if (m_screen == Page::Settings) {
         build_settings(w, h);
         ui::overlay_draw_page(w, h, "Display and speed", kSettingsHint);
+    } else if (m_screen == Page::Cheats) {
+        build_cheats(w, h);
+        ui::overlay_draw_page(w, h, "Cheats", ui::kCheatsHint);
     } else {
         build_labels(w, h);
         ui::overlay_draw_page(w, h, "Choose the disc image", m_status.c_str());
     }
     ui::overlay_draw_list(m_labels, m_press, -1, w, h);
+    if (m_screen == Page::Settings) ui::overlay_draw_credit(w, h);
     static bool logged;
     if (!logged) {
         logged = true;
@@ -1151,6 +1226,37 @@ void Launcher::cleanup_music() {
         m_activity_ref = nullptr;
     }
     m_music_started = false;
+    m_music_paused = false;
+}
+
+void Launcher::pause_music() {
+    if (!m_music_started || m_music_paused || !m_media_player) return;
+    Jni jni(m_app);
+    if (!jni) return;
+    jclass mp_cls = jni->GetObjectClass(m_media_player);
+    if (!mp_cls) return;
+    jmethodID pause = jni->GetMethodID(mp_cls, "pause", "()V");
+    if (pause) {
+        jni->CallVoidMethod(m_media_player, pause);
+        jni_ok(jni);
+        m_music_paused = true;
+        LOGI("launcher: menu music paused (app in background)");
+    }
+}
+
+void Launcher::resume_music() {
+    if (!m_music_started || !m_music_paused || !m_media_player) return;
+    Jni jni(m_app);
+    if (!jni) return;
+    jclass mp_cls = jni->GetObjectClass(m_media_player);
+    if (!mp_cls) return;
+    jmethodID start = jni->GetMethodID(mp_cls, "start", "()V");
+    if (start) {
+        jni->CallVoidMethod(m_media_player, start);
+        jni_ok(jni);
+        m_music_paused = false;
+        LOGI("launcher: menu music resumed");
+    }
 }
 
 void Launcher::stop_music() {
@@ -1181,6 +1287,7 @@ void Launcher::stop_music() {
     jni->DeleteGlobalRef(m_media_player);
     m_media_player = nullptr;
     m_music_started = false;
+    m_music_paused = false;
     LOGI("launcher: menu music stopped");
 }
 
@@ -1290,6 +1397,7 @@ void Launcher::start_music() {
     }
 
     m_music_started = true;
+    m_music_paused = false;
     LOGI("launcher: menu music started from %s", music_path.c_str());
 }
 

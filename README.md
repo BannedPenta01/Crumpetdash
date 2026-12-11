@@ -1,5 +1,7 @@
 # Shrek SuperSlam — experimental native recompilation
 
+Created by **BannedPenta01 AKA Jan Michael** 🇵🇷 — built with an AI agent, entirely on a phone, no PC.
+
 Game-specific static PowerPC/Gekko-to-C scaffolding for the user's **USA GameCube** disc,
 using the pinned `gcn-recomp` runtime in `vendor/gcn-recomp`. This is not an emulator
 frontend and does not contain game code, assets or binaries.
@@ -121,6 +123,10 @@ image: it lists shared storage, which needs the one-time **All files access** gr
 first row opens the app-specific system toggle — or, from adb/Shizuku,
 `appops set io.github.superslam.recomp MANAGE_EXTERNAL_STORAGE allow`), and a tapped
 `.rvz`/`.iso`/`.ciso`/... goes straight to boot — no copy into the app directory.
+The picker remembers the last folder it was in, and its settings page has a **Cheats**
+page: Unlock Everything and Debug Camera (memory codes), plus the competitive
+Disable Items / Triggers / Spitters codes from the ShrekBoards Dolphin set, which
+skip their call sites at runtime.
 On Android 13+ a sideloaded APK's toggle is greyed until *Settings > Apps > SuperSlam >
 ⋮ > Allow restricted settings* is used first; the launcher's status line says that when
 you come back with the grant still off. Putting the image at

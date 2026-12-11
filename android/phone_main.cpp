@@ -299,12 +299,62 @@ void egl_window(ANativeWindow* win) {
 // left glGetString() on this one reading a context that did not exist here -- which
 // showed up as "GL ES 0.0 too old" a few microseconds later. The callback therefore
 // only changes app->window; pump() applies it, here.
+// Sticky immersive mode: the status bar and the three-button navigation bar hide,
+// and a swipe from the edge brings them back for a few seconds, as they do in any
+// fullscreen game. Re-applied on window bind and on focus gain (system dialogs and
+// trips to Settings can bring the bars back). Legacy decor flags: no AndroidX in a
+// dex-less APK, and they still work at targetSdk 34.
+static void hide_system_bars(android_app* app) {
+    if (!app || !app->activity || !app->activity->vm || !app->activity->clazz) return;
+    JavaVM* vm = app->activity->vm;
+    JNIEnv* env = nullptr;
+    bool attached = false;
+    if (vm->GetEnv((void**)&env, JNI_VERSION_1_6) != JNI_OK) {
+        if (vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return;
+        attached = true;
+    }
+    auto clear = [&] {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+    };
+    jobject activity = app->activity->clazz;
+    jclass act_cls = env->GetObjectClass(activity);
+    clear();
+    jmethodID get_window = act_cls ? env->GetMethodID(act_cls, "getWindow", "()Landroid/view/Window;") : nullptr;
+    clear();
+    jobject window = (act_cls && get_window) ? env->CallObjectMethod(activity, get_window) : nullptr;
+    clear();
+    jclass win_cls = window ? env->GetObjectClass(window) : nullptr;
+    clear();
+    jmethodID get_decor = win_cls ? env->GetMethodID(win_cls, "getDecorView", "()Landroid/view/View;") : nullptr;
+    clear();
+    jobject decor = (window && get_decor) ? env->CallObjectMethod(window, get_decor) : nullptr;
+    clear();
+    jclass view_cls = decor ? env->GetObjectClass(decor) : nullptr;
+    clear();
+    jmethodID set_vis = view_cls ? env->GetMethodID(view_cls, "setSystemUiVisibility", "(I)V") : nullptr;
+    clear();
+    if (decor && set_vis) {
+        // IMMERSIVE_STICKY | LAYOUT_FULLSCREEN | LAYOUT_HIDE_NAVIGATION |
+        // LAYOUT_STABLE | FULLSCREEN | HIDE_NAVIGATION
+        const jint flags = 0x1000 | 0x400 | 0x200 | 0x100 | 0x4 | 0x2;
+        env->CallVoidMethod(decor, set_vis, flags);
+        clear();
+    }
+    if (view_cls) env->DeleteLocalRef(view_cls);
+    if (decor) env->DeleteLocalRef(decor);
+    if (win_cls) env->DeleteLocalRef(win_cls);
+    if (window) env->DeleteLocalRef(window);
+    if (act_cls) env->DeleteLocalRef(act_cls);
+    if (attached) vm->DetachCurrentThread();
+}
+
 void sync_window(android_app* app) {
     ANativeWindow* want = app->window;
     if (want == g_bound) return;
     if (!want) g_touch.release_all();  // the window is gone; no gesture survives it
     g_bound = want;
     egl_window(want);
+    if (want) hide_system_bars(app);
 }
 
 // Drain this thread's looper, then apply whatever window change arrived with it.
@@ -758,13 +808,18 @@ void on_cmd(android_app* app, int32_t cmd) {
     case APP_CMD_LOST_FOCUS:
     case APP_CMD_PAUSE:
         // A controller that was unplugged while its button was down would otherwise
-        // leave that button held forever.
+        // leave that button held forever. The launcher's menu music pauses with the
+        // app (it is only ever playing in the launcher) and resumes on return below.
         ext_reset();
+        g_launcher.pause_music();
         break;
     case APP_CMD_GAINED_FOCUS:
         // Back from Settings, most likely having just granted the storage permission:
-        // the launcher re-reads the directory it is showing.
+        // the launcher re-reads the directory it is showing. The bars may have come
+        // back with the trip away; hide them (sticky) again.
+        hide_system_bars(app);
         g_launcher.on_focus();
+        g_launcher.resume_music();
         break;
     default:
         break;
@@ -908,6 +963,27 @@ int run(android_app* app) {
     diag("threads_start_boot in %.1f ms", std::chrono::duration<double, std::milli>(boot_t2 - boot_t1).count());
     g_ready = true;
     LOGI("game started");
+    // Memory-write cheats (Unlock Everything, Debug Camera): hold their values in
+    // guest RAM. The game clears the word while it boots, so one poke at startup is
+    // not enough; this thread writes the enabled ones four times a second for the
+    // life of the process. SkipCall cheats need no thread: the runtime's ENTER
+    // check (cheat_skip_call) reads their flags directly.
+    {
+        int nw = 0;
+        for (int i = 0; i < ui::kNumCheats; i++)
+            if (ui::kCheats[i].kind == ui::CheatKind::Write32 && g_launcher.cheat_on(i)) nw++;
+        if (nw) diag("cheats: holding %d memory code(s)", nw);
+        std::thread([] {
+            for (;;) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(250));
+                for (int i = 0; i < ui::kNumCheats; i++) {
+                    const ui::CheatDef& c = ui::kCheats[i];
+                    if (c.kind == ui::CheatKind::Write32 && g_launcher.cheat_on(i))
+                        mem_w32(c.addr, c.value);
+                }
+            }
+        }).detach();
+    }
     g_loop_tick.store(std::chrono::steady_clock::now().time_since_epoch().count());
     pthread_t tw;
     pthread_create(&tw, nullptr, watchdog, nullptr);
