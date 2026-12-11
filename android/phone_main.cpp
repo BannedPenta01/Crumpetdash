@@ -53,6 +53,7 @@
 
 uint32_t boot_load(const char* iso_path);
 bool audio_open();
+void audio_set_suspended(bool suspended);  // audio_aaudio.cpp: silence while backgrounded
 void debug_dump_threads();
 void crash_dump_install();
 extern std::atomic<uint32_t> g_vi_retrace_count;
@@ -348,13 +349,54 @@ static void hide_system_bars(android_app* app) {
     if (attached) vm->DetachCurrentThread();
 }
 
+// Keep the screen on while the game window is up (FLAG_KEEP_SCREEN_ON on the
+// activity window); released the moment the app leaves the foreground or the
+// window goes away, so a backgrounded app never holds the display awake. No
+// wake-lock permission is needed for the window flag. Same JNI walk as
+// hide_system_bars above.
+static void set_keep_screen_on(android_app* app, bool on) {
+    if (!app || !app->activity || !app->activity->vm || !app->activity->clazz) return;
+    JavaVM* vm = app->activity->vm;
+    JNIEnv* env = nullptr;
+    bool attached = false;
+    if (vm->GetEnv((void**)&env, JNI_VERSION_1_6) != JNI_OK) {
+        if (vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return;
+        attached = true;
+    }
+    auto clear = [&] {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+    };
+    jobject activity = app->activity->clazz;
+    jclass act_cls = env->GetObjectClass(activity);
+    clear();
+    jmethodID get_window = act_cls ? env->GetMethodID(act_cls, "getWindow", "()Landroid/view/Window;") : nullptr;
+    clear();
+    jobject window = (act_cls && get_window) ? env->CallObjectMethod(activity, get_window) : nullptr;
+    clear();
+    jclass win_cls = window ? env->GetObjectClass(window) : nullptr;
+    clear();
+    jmethodID m = win_cls ? env->GetMethodID(win_cls, on ? "addFlags" : "clearFlags", "(I)V") : nullptr;
+    clear();
+    if (window && m) {
+        env->CallVoidMethod(window, m, (jint)0x80);  // FLAG_KEEP_SCREEN_ON
+        clear();
+    }
+    if (win_cls) env->DeleteLocalRef(win_cls);
+    if (window) env->DeleteLocalRef(window);
+    if (act_cls) env->DeleteLocalRef(act_cls);
+    if (attached) vm->DetachCurrentThread();
+}
+
 void sync_window(android_app* app) {
     ANativeWindow* want = app->window;
     if (want == g_bound) return;
     if (!want) g_touch.release_all();  // the window is gone; no gesture survives it
     g_bound = want;
     egl_window(want);
-    if (want) hide_system_bars(app);
+    if (want) {
+        hide_system_bars(app);
+        set_keep_screen_on(app, true);
+    }
 }
 
 // Drain this thread's looper, then apply whatever window change arrived with it.
@@ -799,6 +841,9 @@ void on_cmd(android_app* app, int32_t cmd) {
         break;
     case APP_CMD_TERM_WINDOW:
         // Drop the EGL surface on the drawing thread before Android destroys the window.
+        // Nothing may hold the screen or make sound past this point.
+        set_keep_screen_on(app, false);
+        audio_set_suspended(true);
         g_touch.release_all();
         g_menu.release_all();
         ext_reset();  // no held controller button may survive the window going away
@@ -809,15 +854,22 @@ void on_cmd(android_app* app, int32_t cmd) {
     case APP_CMD_PAUSE:
         // A controller that was unplugged while its button was down would otherwise
         // leave that button held forever. The launcher's menu music pauses with the
-        // app (it is only ever playing in the launcher) and resumes on return below.
+        // app (it is only ever playing in the launcher) and resumes on return below;
+        // the game's audio is suspended at the device so no sound leaks from the
+        // background, and the screen is allowed to sleep.
         ext_reset();
         g_launcher.pause_music();
+        audio_set_suspended(true);
+        set_keep_screen_on(app, false);
         break;
     case APP_CMD_GAINED_FOCUS:
         // Back from Settings, most likely having just granted the storage permission:
         // the launcher re-reads the directory it is showing. The bars may have come
-        // back with the trip away; hide them (sticky) again.
+        // back with the trip away; hide them (sticky) again. Sound and screen wake
+        // come back with focus.
         hide_system_bars(app);
+        set_keep_screen_on(app, true);
+        audio_set_suspended(false);
         g_launcher.on_focus();
         g_launcher.resume_music();
         break;

@@ -153,6 +153,16 @@ The phone build writes every runtime log line plus a per-second heartbeat, batch
 and a guest register dump to `Android/media/io.github.superslam.recomp/superslam.log`,
 so a device run can be read back from this sandbox without adb.
 
+- **No audio leak in the background; screen stays awake only in the foreground
+  (2026-12-11).** On focus loss the AAudio stream is request-paused and an atomic
+  gate in the data callback feeds silence (`audio_set_suspended` in audio_aaudio.cpp,
+  driven from APP_CMD_PAUSE/LOST_FOCUS and TERM_WINDOW) -- belt and braces, so even
+  a stream restarted by the error path while suspended cannot leak game audio into
+  another app; focus gain resumes both. The window flag FLAG_KEEP_SCREEN_ON
+  (`set_keep_screen_on` in phone_main.cpp) is set on window bind and focus gain and
+  cleared on pause/loss/term, so the display sleeps on its own once the app is
+  behind another app or closed, with no wake-lock permission needed.
+
 - **Stage-module crashes fixed by a PPC interpreter fallback; audio crackle reduced
   at the source (2026-12-11).** Happy Birthday Mongo and Kung Fu Dojo load PPC code
   modules into RAM at 0x8105xxxx and call into them (`FATAL: call_indirect: no

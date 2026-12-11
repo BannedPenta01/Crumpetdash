@@ -38,8 +38,27 @@ static AAudioStream* g_stream;
 // exactly one rebuild.
 static std::atomic<bool> g_restarting{false};
 static std::atomic<int> g_callbacks;
+// The app is in the background: no game audio may leak out of it. The stream is
+// also paused (see audio_set_suspended), but this gate is the belt to that
+// suspenders -- a stream restarted by the error path while suspended would
+// otherwise start rendering the mix into a background app.
+static std::atomic<bool> g_suspended{false};
 
 static bool stream_start();
+
+// Called from the frontend thread on focus loss/gain. Pausing the stream stops
+// the device pulling (and the mix being consumed, so the ring trims on resume);
+// the atomic gate above covers every other path. Never called from the data
+// callback, which the AAudio rules forbid for pause/resume. The request* pair
+// is the async form this header (and API 29) provides; the gate makes the
+// brief async lag silent anyway.
+void audio_set_suspended(bool suspended) {
+    g_suspended.store(suspended, std::memory_order_relaxed);
+    AAudioStream* s = g_stream;
+    if (!s) return;
+    if (suspended) AAudioStream_requestPause(s);
+    else AAudioStream_requestStart(s);
+}
 
 // Nothing in here calls back into AAudio. The data callback runs on the stream's own
 // thread while that stream is being started and torn down; the API rules out stop,
@@ -48,6 +67,10 @@ static bool stream_start();
 static aaudio_data_callback_result_t on_data(AAudioStream*, void*, void* audio_data,
                                              int32_t frames) {
     g_callbacks.fetch_add(1, std::memory_order_relaxed);
+    if (g_suspended.load(std::memory_order_relaxed)) {
+        std::memset(audio_data, 0, (size_t)frames * 2 * sizeof(int16_t));
+        return AAUDIO_CALLBACK_RESULT_CONTINUE;
+    }
     // A callback that arrives long after the previous one is a stall the device side
     // hears as a gap or a repeat; count them (and say so a few times) so the phone log
     // shows them next to the mix's own underruns. 50 ms is several bursts late.
